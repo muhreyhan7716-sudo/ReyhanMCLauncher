@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MC Bedrok Reyhan</title>
+  <style>
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      background: #18251b;
+      color: white;
+      font-family: Arial, sans-serif;
+    }
+    .game {
+      text-align: center;
+      padding: 18px;
+    }
+    h1 { margin: 0 0 8px; color: #8ee36b; }
+    p { margin: 8px 0 14px; color: #d9e6d7; }
+    canvas {
+      display: block;
+      max-width: 100%;
+      border: 5px solid #705438;
+      background: #76b852;
+      image-rendering: pixelated;
+    }
+  </style>
+</head>
+<body>
+  <div class="game">
+    <h1>⛏️ MC Bedrok Reyhan</h1>
+    <p>Gerak: WASD / tombol panah · Hancurkan blok: Spasi · Main lagi: R</p>
+    <canvas id="game" width="640" height="448"></canvas>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+    const SIZE = 32, COLS = 20, ROWS = 14;
+
+    let map, player, zombie, diamonds, lives, collected, won, lost;
+    let facing = { x: 1, y: 0 };
+
+    function resetGame() {
+      map = Array.from({ length: ROWS }, (_, y) =>
+        Array.from({ length: COLS }, (_, x) => {
+          if (x === 0 || y === 0 || x === COLS - 1 || y === ROWS - 1) return "#";
+          return Math.random() < 0.16 ? "B" : ".";
+        })
+      );
+
+      player = { x: 1, y: 1 };
+      zombie = { x: 12, y: 6 };
+      diamonds = [
+        { x: 5, y: 2 }, { x: 10, y: 4 }, { x: 3, y: 9 },
+        { x: 14, y: 8 }, { x: 17, y: 12 }
+      ];
+      lives = 3;
+      collected = 0;
+      won = false;
+      lost = false;
+      facing = { x: 1, y: 0 };
+
+      // Pastikan lokasi penting tidak tertutup batu.
+      [player, zombie, {x:18,y:12}, ...diamonds].forEach(p => {
+        map[p.y][p.x] = ".";
+      });
+
+      draw();
+    }
+
+    function isOpen(x, y) {
+      return x > 0 && y > 0 && x < COLS - 1 && y < ROWS - 1
+        && map[y][x] === ".";
+    }
+
+    function move(dx, dy) {
+      if (won || lost) return;
+      facing = { x: dx, y: dy };
+      const nx = player.x + dx, ny = player.y + dy;
+
+      if (isOpen(nx, ny)) {
+        player.x = nx;
+        player.y = ny;
+        collectDiamond();
+        if (player.x === 18 && player.y === 12 && collected === 5) won = true;
+      }
+      draw();
+    }
+
+    function breakBlock() {
+      if (won || lost) return;
+      const x = player.x + facing.x;
+      const y = player.y + facing.y;
+      if (map[y]?.[x] === "B") map[y][x] = ".";
+      draw();
+    }
+
+    function collectDiamond() {
+      const index = diamonds.findIndex(d => d.x === player.x && d.y === player.y);
+      if (index !== -1) {
+        diamonds.splice(index, 1);
+        collected++;
+      }
+    }
+
+    function zombieTurn() {
+      if (won || lost) return;
+
+      const options = [
+        { x: zombie.x + 1, y: zombie.y },
+        { x: zombie.x - 1, y: zombie.y },
+        { x: zombie.x, y: zombie.y + 1 },
+        { x: zombie.x, y: zombie.y - 1 }
+      ].filter(p => isOpen(p.x, p.y));
+
+      options.sort((a, b) =>
+        (Math.abs(a.x-player.x) + Math.abs(a.y-player.y)) -
+        (Math.abs(b.x-player.x) + Math.abs(b.y-player.y))
+      );
+
+      if (options.length) zombie = options[0];
+
+      if (zombie.x === player.x && zombie.y === player.y) {
+        lives--;
+        if (lives <= 0) lost = true;
+        else {
+          player = { x: 1, y: 1 };
+          map[1][1] = ".";
+        }
+      }
+      draw();
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      for (let y = 0; y < ROWS; y++) {
+        for (let x = 0; x < COLS; x++) {
+          const px = x * SIZE, py = y * SIZE;
+          if (map[y][x] === "#") {
+            ctx.fillStyle = "#554437";
+          } else if (map[y][x] === "B") {
+            ctx.fillStyle = "#777c82";
+          } else {
+            ctx.fillStyle = (x + y) % 2 ? "#76b852" : "#6eaa4e";
+          }
+          ctx.fillRect(px, py, SIZE, SIZE);
+          ctx.strokeStyle = "rgba(0,0,0,.13)";
+          ctx.strokeRect(px, py, SIZE, SIZE);
+
+          if (map[y][x] === "B") {
+            ctx.fillStyle = "#969ba0";
+            ctx.fillRect(px + 5, py + 5, 22, 22);
+            ctx.strokeStyle = "#5a5e63";
+            ctx.strokeRect(px + 5, py + 5, 22, 22);
+          }
+        }
+      }
+
+      // Portal
+      ctx.fillStyle = collected === 5 ? "#a64dff" : "#49435c";
+      ctx.fillRect(18 * SIZE + 4, 12 * SIZE + 3, 24, 27);
+      ctx.fillStyle = "#fff";
+      ctx.font = "20px Arial";
+      ctx.fillText("✦", 18 * SIZE + 7, 12 * SIZE + 23);
+
+      // Berlian
+      diamonds.forEach(d => {
+        ctx.fillStyle = "#53f4ff";
+        ctx.beginPath();
+        ctx.moveTo(d.x*SIZE+16, d.y*SIZE+5);
+        ctx.lineTo(d.x*SIZE+27, d.y*SIZE+15);
+        ctx.lineTo(d.x*SIZE+16, d.y*SIZE+27);
+        ctx.lineTo(d.x*SIZE+5, d.y*SIZE+15);
+        ctx.closePath();
+        ctx.fill();
+      });
+
+      // Zombie
+      ctx.fillStyle = "#398343";
+      ctx.fillRect(zombie.x*SIZE+5, zombie.y*SIZE+4, 22, 25);
+      ctx.fillStyle = "white";
+      ctx.fillRect(zombie.x*SIZE+9, zombie.y*SIZE+10, 5, 5);
+      ctx.fillRect(zombie.x*SIZE+19, zombie.y*SIZE+10, 5, 5);
+      ctx.fillStyle = "black";
+      ctx.fillRect(zombie.x*SIZE+11, zombie.y*SIZE+11, 2, 3);
+      ctx.fillRect(zombie.x*SIZE+21, zombie.y*SIZE+11, 2, 3);
+
+      // Reyhan
+      ctx.fillStyle = "#f2c28b";
+      ctx.fillRect(player.x*SIZE+8, player.y*SIZE+3, 16, 13);
+      ctx.fillStyle = "#2864c5";
+      ctx.fillRect(player.x*SIZE+6, player.y*SIZE+16, 20, 13);
+      ctx.fillStyle = "#4a3023";
+      ctx.fillRect(player.x*SIZE+7, player.y*SIZE+2, 18, 5);
+
+      ctx.fillStyle = "rgba(0,0,0,.72)";
+      ctx.fillRect(0, 0, canvas.width, 32);
+      ctx.fillStyle = "white";
+      ctx.font = "16px Arial";
+      ctx.fillText(`💎 Berlian: ${collected}/5     ❤️ Nyawa: ${"♥".repeat(lives)}`, 10, 22);
+      ctx.fillText("Portal", 18*SIZE+1, 12*SIZE-5);
+
+      if (won || lost) {
+        ctx.fillStyle = "rgba(0,0,0,.78)";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.textAlign = "center";
+        ctx.fillStyle = won ? "#9cff72" : "#ff7777";
+        ctx.font = "bold 34px Arial";
+        ctx.fillText(won ? "KAMU MENANG!" : "GAME OVER", canvas.width/2, 205);
+        ctx.fillStyle = "white";
+        ctx.font = "18px Arial";
+        ctx.fillText("Tekan R untuk bermain lagi", canvas.width/2, 242);
+        ctx.textAlign = "left";
+      }
+    }
+
+    document.addEventListener("keydown", e => {
+      const key = e.key.toLowerCase();
+      if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(key)) {
+        e.preventDefault();
+      }
+      if (key === "r") resetGame();
+      else if (key === "w" || key === "arrowup") move(0, -1);
+      else if (key === "s" || key === "arrowdown") move(0, 1);
+      else if (key === "a" || key === "arrowleft") move(-1, 0);
+      else if (key === "d" || key === "arrowright") move(1, 0);
+      else if (key === " ") breakBlock();
+    });
+
+    resetGame();
+    setInterval(zombieTurn, 650);
+  </script>
+</body>
+</html>
